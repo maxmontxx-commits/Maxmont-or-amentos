@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gerador de Orçamento Profissional</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+    
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #f0f2f5; padding: 15px; }
+        .container { max-width: 700px; margin: auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h2 { color: #1a73e8; text-align: center; margin-bottom: 25px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 600; font-size: 14px; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; }
+        .row { display: flex; gap: 10px; margin-bottom: 10px; }
+        .btn { width: 100%; padding: 14px; border: none; border-radius: 6px; cursor: pointer; font-size: 16px; font-weight: bold; transition: 0.3s; }
+        .btn-add { background-color: #28a745; color: white; margin-bottom: 20px; }
+        .btn-add:hover { background-color: #218838; }
+        .btn-pdf { background-color: #dc3545; color: white; }
+        .btn-pdf:hover { background-color: #c82333; }
+        table { width: 100%; margin-top: 10px; border-collapse: collapse; background: #fff; }
+        th { background-color: #f8f9fa; padding: 12px; border-bottom: 2px solid #dee2e6; text-align: left; }
+        td { padding: 12px; border-bottom: 1px solid #dee2e6; }
+        .total-section { text-align: right; margin: 20px 0; font-size: 1.3em; color: #d93025; font-weight: bold; }
+        #campoParcelas { display: none; } /* Escondido por padrão */
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Orçamento de Montagem</h2>
+    
+    <div class="form-group">
+        <label>Nome do Cliente:</label>
+        <input type="text" id="cliente" placeholder="Nome completo ou referência">
+    </div>
+
+    <div class="row">
+        <div style="flex: 2;">
+            <label>Produto / Serviço:</label>
+            <input type="text" id="produto" placeholder="Ex: Armário de Cozinha">
+        </div>
+        <div style="flex: 0.5;">
+            <label>Qtd:</label>
+            <input type="number" id="qtd" value="1" min="1">
+        </div>
+        <div style="flex: 1;">
+            <label>Valor Unit.:</label>
+            <input type="number" id="valor" step="0.01" placeholder="0,00">
+        </div>
+    </div>
+    
+    <button class="btn btn-add" onclick="adicionarItem()">Adicionar ao Orçamento</button>
+
+    <table id="tabelaItens">
+        <thead>
+            <tr>
+                <th>Descrição</th>
+                <th>Qtd</th>
+                <th>Subtotal</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <div class="total-section">Total: R$ <span id="valorTotal">0,00</span></div>
+
+    <div class="row">
+        <div class="form-group" style="flex: 1;">
+            <label>Forma de Pagamento:</label>
+            <select id="pagamento" onchange="verificarPagamento()">
+                <option value="Pix">Pix</option>
+                <option value="Dinheiro">Dinheiro</option>
+                <option value="Cartão de Crédito">Cartão de Crédito</option>
+                <option value="Débito">Débito</option>
+            </select>
+        </div>
+        
+        <div class="form-group" style="flex: 1;" id="campoParcelas">
+            <label>Parcelamento:</label>
+            <select id="qtdParcelas">
+                <option value="1">1x (À vista)</option>
+                <option value="2">2x sem juros</option>
+                <option value="3">3x sem juros</option>
+                <option value="4">4x</option>
+                <option value="5">5x</option>
+                <option value="6">6x</option>
+                <option value="10">10x</option>
+                <option value="12">12x</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label>Validade do Orçamento:</label>
+        <input type="date" id="validade">
+    </div>
+
+    <button class="btn btn-pdf" onclick="gerarPDF()">Gerar e Salvar PDF</button>
+</div>
+
+<script>
+    let itens = [];
+
+    // Mostra ou esconde o campo de parcelas
+    function verificarPagamento() {
+        const pagamento = document.getElementById('pagamento').value;
+        const campoParcelas = document.getElementById('campoParcelas');
+        campoParcelas.style.display = (pagamento === 'Cartão de Crédito') ? 'block' : 'none';
+    }
+
+    function adicionarItem() {
+        const desc = document.getElementById('produto').value;
+        const qtd = parseFloat(document.getElementById('qtd').value);
+        const valor = parseFloat(document.getElementById('valor').value);
+
+        if(!desc || isNaN(valor)) return alert("Preencha o produto e o valor!");
+
+        itens.push({ desc, qtd, valor, subtotal: qtd * valor });
+        atualizarTabela();
+        
+        document.getElementById('produto').value = '';
+        document.getElementById('valor').value = '';
+    }
+
+    function atualizarTabela() {
+        const tbody = document.querySelector('#tabelaItens tbody');
+        tbody.innerHTML = '';
+        let totalGeral = 0;
+
+        itens.forEach(item => {
+            totalGeral += item.subtotal;
+            tbody.innerHTML += `<tr><td>${item.desc}</td><td>${item.qtd}</td><td>R$ ${item.subtotal.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td></tr>`;
+        });
+        document.getElementById('valorTotal').innerText = totalGeral.toLocaleString('pt-BR', {minimumFractionDigits: 2});
+    }
+
+    async function gerarPDF() {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        
+        const cliente = document.getElementById('cliente').value || "Cliente";
+        const pagamento = document.getElementById('pagamento').value;
+        const parcelas = document.getElementById('qtdParcelas').value;
+        const validade = document.getElementById('validade').value;
+        const total = document.getElementById('valorTotal').innerText;
+
+        // Cabeçalho estilizado
+        doc.setFillColor(26, 115, 232);
+        doc.rect(0, 0, 210, 30, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(18);
+        doc.text("ORÇAMENTO DE SERVIÇOS", 105, 20, { align: "center" });
+
+        doc.setTextColor(0, 0, 0);
+        doc.setFontSize(12);
+        doc.text(`Cliente: ${cliente}`, 15, 45);
+        doc.text(`Data de Emissão: ${new Date().toLocaleDateString('pt-BR')}`, 15, 52);
+        doc.text(`Validade até: ${validade ? validade.split('-').reverse().join('/') : 'Não informada'}`, 15, 59);
+
+        // Tabela
+        const linhas = itens.map(i => [i.desc, i.qtd, `R$ ${i.valor.toFixed(2)}`, `R$ ${i.subtotal.toFixed(2)}`]);
+        doc.autoTable({
+            startY: 70,
+            head: [['Descrição', 'Qtd', 'Unit.', 'Subtotal']],
+            body: linhas,
+            headStyles: { fillColor: [40, 167, 69] }
+        });
+
+        const finalY = doc.lastAutoTable.finalY + 15;
+        
+        // Informações de Pagamento
+        let textoPagamento = `Forma de Pagamento: ${pagamento}`;
+        if(pagamento === 'Cartão de Crédito') {
+            textoPagamento += ` (em até ${parcelas}x)`;
+        }
+
+        doc.setFontSize(11);
+        doc.text(textoPagamento, 15, finalY);
+        
+        doc.setFontSize(14);
+        doc.setFont(undefined, 'bold');
+        doc.text(`VALOR TOTAL: R$ ${total}`, 15, finalY + 10);
+
+        doc.save(`Orcamento_${cliente.replace(/\s+/g, '_')}.pdf`);
+    }
+</script>
+
+</body>
+</html>
